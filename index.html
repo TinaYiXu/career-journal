@@ -174,6 +174,15 @@ textarea{resize:vertical;min-height:60px}
 .data-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.data-tools small{color:#64748b}
 #save-notice{position:fixed;top:16px;right:16px;z-index:2000;max-width:calc(100vw - 32px);padding:12px 18px;border-radius:10px;color:#166534;background:#dcfce7;border:1px solid #86efac;box-shadow:0 4px 16px #0002}
 #save-notice.error{color:#991b1b;background:#fee2e2;border-color:#fca5a5}
+.calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-day{min-width:0;min-height:110px;padding:8px 5px}
+.cal-event{display:block;width:100%;text-align:left;font-weight:600;font-size:12px;line-height:1.5;padding:3px 6px;margin:3px 0;border-radius:5px;border-left:3px solid transparent}
+.cal-event.application{background:#e8e2ff;color:#6335b5;border-left-color:#9963e8}
+.cal-event.interview{background:#e1efff;color:#175caa;border-left-color:#4395ef}
+.cal-event.test{background:#fff0d6;color:#965b08;border-left-color:#efa632}
+.cal-event:hover{filter:brightness(.95)}.cal-event:focus-visible{outline:2px solid #3b82f6;outline-offset:1px}
+.cal-day.today .day-num{background:#ff3b30}
+@media(max-width:768px){.cal-day{padding:5px 2px;min-height:85px}.cal-event{font-size:10px;padding:2px 3px}}
 </style>
 </head>
 <body>
@@ -529,7 +538,8 @@ function renderCalendar(){
   var today=new Date();
   var allEvents=[];
   state.applications.forEach(function(app){
-    if(app.events){app.events.forEach(function(ev){allEvents.push({date:ev.date,type:ev.type,label:ev.label,company:app.company})})}
+    if(app.applyDate)allEvents.push({date:app.applyDate,type:'application',label:app.position,company:app.company,appId:app.id});
+    if(app.events){app.events.forEach(function(ev){allEvents.push({date:ev.date,type:ev.type,label:ev.label,company:app.company,appId:app.id})})}
   });
   for(var i=0;i<42;i++){
     var dayEl=document.createElement('div');dayEl.className='cal-day';
@@ -541,11 +551,11 @@ function renderCalendar(){
     if(!isOther&&today.getFullYear()===calYear&&today.getMonth()===calMonth&&today.getDate()===dayNum)dayEl.classList.add('today');
     var numEl=document.createElement('div');numEl.className='day-num';numEl.textContent=dayNum;dayEl.appendChild(numEl);
     var dayEvents=allEvents.filter(function(e){return e.date===dateStr});
-    if(dayEvents.length>=2){dayEvents.forEach(function(e){e.hasConflict=true})}
     dayEvents.forEach(function(ev){
-      var evEl=document.createElement('div');evEl.className='cal-event '+ev.type;
-      if(ev.hasConflict)evEl.classList.add('conflict');
-      evEl.textContent=ev.company+' '+ev.label;dayEl.appendChild(evEl);
+      var evEl=document.createElement('button');evEl.type='button';evEl.className='cal-event '+ev.type;
+      evEl.textContent=ev.company;evEl.title=(ev.type==='application'?'投递':ev.type==='interview'?'面试':'测评')+' · '+ev.company+' · '+ev.label;
+      evEl.setAttribute('aria-label',dateStr+' '+evEl.title);
+      evEl.addEventListener('click',function(){openAppModal(ev.appId)});dayEl.appendChild(evEl);
     });
     grid.appendChild(dayEl);
   }
@@ -670,7 +680,7 @@ function renderWeightPanel(){
 }
 
 /* SECTION: render-delivery */
-function renderDelivery(){renderStats();renderKanban()}
+function renderDelivery(){renderStats();renderKanban();renderCalendar()}
 
 /* SECTION: modal */
 function openModal(html){
@@ -688,7 +698,7 @@ function openAppModal(editId){
   var channelOpts='';
   CHANNELS.forEach(function(c){var sel=app&&app.channel===c?' selected':'';channelOpts+='<option value="'+c+'"'+sel+'>'+c+'</option>'});
   var html='<h3>'+(app?'编辑投递':'新建投递')+'</h3>'
-    +'<div class="form-group"><label>公司名称</label><input id="f-company" value="'+escapeHTML(app?app.company:'')+'" placeholder="如：A银行"></div>'
+    +'<div class="form-group"><label>公司名称</label><input id="f-company" list="company-options" autocomplete="off" value="'+escapeHTML(app?app.company:'')+'" placeholder="如：A银行"></div>'
     +'<div class="form-group"><div class="form-row"><div><label>岗位</label><input id="f-position" value="'+escapeHTML(app?app.position:'')+'" placeholder="如：产品经理"></div>'
     +'<div><label>城市</label><input id="f-city" value="'+escapeHTML(app?app.city:'')+'" placeholder="如：上海"></div></div></div>'
     +'<div class="form-group"><div class="form-row"><div><label>投递渠道</label><select id="f-channel">'+channelOpts+'</select></div>'
@@ -700,6 +710,11 @@ function openAppModal(editId){
     +'<div class="form-actions"><button class="btn-secondary" onclick="closeModal()">取消</button>'
     +'<button class="btn-primary" id="save-app-button">保存</button></div>';
   openModal(html);
+  var companies=document.createElement('datalist');companies.id='company-options';
+  Array.from(new Set(state.applications.map(function(a){return a.company.trim()}).filter(Boolean))).sort(function(a,b){return a.localeCompare(b,'zh-CN')}).forEach(function(company){
+    var option=document.createElement('option');option.value=company;companies.appendChild(option);
+  });
+  document.getElementById('modal').appendChild(companies);
   document.getElementById('save-app-button').addEventListener('click',function(){saveApp(app?app.id:'')});
 }
 function saveApp(editId){
